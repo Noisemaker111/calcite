@@ -6,7 +6,10 @@
 //
 //   cargo run --release -p calcite-worldgen --example terrain_1211 -- \
 //       --jar <server-1.21.1-...>.jar [--dump <file>] [--seed 12345] [--size 32]
-//       [--repeats 3] [--warmup 1]
+//       [--repeats 3] [--warmup 1] [--exact]
+//
+// --exact evaluates density in f64 with 1.21.1 Java's operation order (the default
+// f32 pipeline mirrors 26.4's float Java and differs at density~0 boundaries).
 //
 // --dump writes the first timed repeat's fill in mc-hyper's dump format: one
 // little-endian u16 per block position (index of the block's registry name into
@@ -482,7 +485,35 @@ fn main() {
     calcite_worldgen::tables::install(&registries);
 
     let settings = settings("minecraft:overworld").expect("the overworld settings exist in the loaded data");
-    let state = RandomState::new(seed, settings);
+    let mut state = RandomState::new(seed, settings);
+    if args.iter().any(|arg| arg == "--exact") {
+        state.set_exact(true);
+    }
+    if args.iter().any(|arg| arg == "--probe") {
+        // final_density (f32 path) at the known boundary-flip positions.
+        let mut ctx = calcite_worldgen::context::SamplerContext::uncached();
+        for (x, y, z) in [
+            (62, 27, 332),
+            (187, 72, 85),
+            (208, 32, 99),
+            (220, 58, 281),
+            (230, 39, 88),
+            (259, 101, 191),
+            (288, 109, 231),
+            (311, 71, 163),
+            (322, 79, 161),
+            (388, 34, 40),
+            (384, -43, 192),
+            (425, 65, 364),
+            (436, 33, 108),
+            (463, -46, 284),
+            (511, -35, 321),
+        ] {
+            let v = state.sample(&mut ctx, state.final_density(), x, y, z);
+            println!("probe ({x},{y},{z}) final_density_f32={v:e} bits={:08x}", v.to_bits());
+        }
+        return;
+    }
     let generator = NoiseGenerator::new(settings);
     let list = ParameterList::preset("minecraft:overworld").expect("the overworld biome preset exists in the loaded data");
     let source = BiomeSource::MultiNoise(&list);

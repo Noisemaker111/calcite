@@ -32,6 +32,9 @@ pub(crate) fn spaghetti_rarity(mapper: u8, value: f64) -> f64 {
 
 impl Program {
     pub fn sample(&self, ctx: &mut SamplerContext, id: NodeId, x: i32, y: i32, z: i32) -> f32 {
+        if self.exact {
+            return self.sample_exact(id, x, y, z) as f32;
+        }
         match &self.nodes[id as usize] {
             Node::Constant(value) => *value,
             Node::Noise {

@@ -1,5 +1,6 @@
 mod combine;
 mod corners;
+mod exact;
 mod islands;
 mod ops;
 mod point;
@@ -19,7 +20,7 @@ pub(crate) use corners::{CornerColumns, SharedCorners};
 use crate::context::{Field, SamplerContext};
 use crate::definition::{Axis, Metric};
 use crate::volume::Volume;
-use crate::noise::{NoiseStack, SimplexNoise};
+use crate::noise::{BlendedNoise, NoiseStack, NoiseStackExact, SimplexNoise};
 
 pub type NodeId = u32;
 
@@ -184,6 +185,16 @@ pub struct SplineProgram {
     pub root: SplineNode,
 }
 
+/// Which seeding call produced each entry of Program::noises, so exact mode can
+/// rebuild the same stacks in f64.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum NoiseSource {
+    Def(u16),
+    BlendedMin(BlendedNoise),
+    BlendedMax(BlendedNoise),
+    BlendedMain(BlendedNoise),
+}
+
 #[derive(Debug, Default)]
 pub struct Program {
     pub(crate) nodes: Vec<Node>,
@@ -193,6 +204,14 @@ pub struct Program {
     pub(crate) noises: Vec<NoiseStack>,
     pub(crate) splines: Vec<SplineProgram>,
     pub(crate) islands: Option<SimplexNoise>,
+    pub(crate) noise_sources: Vec<NoiseSource>,
+    /// Exact mode: evaluate in f64 (1.21.1's double semantics) instead of f32.
+    /// Assumes no blender/beardifier context (External nodes use their fallback).
+    pub(crate) exact: bool,
+    pub(crate) exact_seed: Option<(i64, bool)>,
+    exact_noises: std::sync::OnceLock<Vec<NoiseStackExact>>,
+    /// Per-volume caches for exact Interpolated/FlatCache grids (see sampler/exact.rs).
+    pub(crate) exact_ctx: std::sync::Mutex<Option<exact::ExactCtx>>,
 }
 
 impl Program {
@@ -419,6 +438,27 @@ impl Program {
         let id = u32::try_from(self.noises.len()).expect("fewer than 2^32 noises");
         self.noises.push(noise);
         id
+    }
+
+    pub(crate) fn set_exact_seed(&mut self, seed: i64, legacy: bool) {
+        self.exact_seed = Some((seed, legacy));
+    }
+
+    pub(crate) fn exact_noise(&self, index: u32) -> &NoiseStackExact {
+        let stacks = self.exact_noises.get_or_init(|| {
+            let (seed, legacy) = self.exact_seed.expect("exact mode needs the program's seed");
+            let seeding = crate::seeding::Seeding::new(seed, legacy);
+            self.noise_sources
+                .iter()
+                .map(|source| match source {
+                    NoiseSource::Def(def) => seeding.noise_exact(*def),
+                    NoiseSource::BlendedMin(noise) => seeding.blended_exact(noise).min_limit,
+                    NoiseSource::BlendedMax(noise) => seeding.blended_exact(noise).max_limit,
+                    NoiseSource::BlendedMain(noise) => seeding.blended_exact(noise).main,
+                })
+                .collect()
+        });
+        &stacks[index as usize]
     }
 
     fn islands(&self) -> &SimplexNoise {

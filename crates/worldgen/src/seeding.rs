@@ -4,7 +4,7 @@ use calcite_random::{
 };
 
 use crate::definition::noises;
-use crate::noise::{BLENDED_NOISE_SEED, BlendedNoise, FbmSet, NoiseStack, NormalNoise, SimplexNoise};
+use crate::noise::{BLENDED_NOISE_SEED, BlendedNoise, FbmSet, FbmSetExact, NoiseStack, NoiseStackExact, NormalNoise, SimplexNoise};
 
 const TEMPERATURE_NETHER: &str = "minecraft:nether/temperature";
 const VEGETATION_NETHER: &str = "minecraft:nether/vegetation";
@@ -141,6 +141,17 @@ impl Seeding {
         NormalNoise::new(def).create(&mut self.positional.from_hash_of(def.name))
     }
 
+    pub fn noise_exact(&self, index: u16) -> NoiseStackExact {
+        let def = &noises()[index as usize];
+        match def.name {
+            TEMPERATURE_NETHER => NormalNoise::new(def).create_legacy_nether_exact(&mut LegacyRandom::new(self.seed)),
+            VEGETATION_NETHER => {
+                NormalNoise::new(def).create_legacy_nether_exact(&mut LegacyRandom::new(self.seed.wrapping_add(1)))
+            }
+            _ => NormalNoise::new(def).create_exact(&mut self.positional.from_hash_of(def.name)),
+        }
+    }
+
     pub fn positional(&self) -> Positional {
         self.positional
     }
@@ -150,6 +161,13 @@ impl Seeding {
             return noise.create(&mut LegacyRandom::new(self.seed));
         }
         noise.create(&mut self.positional.from_hash_of(BLENDED_NOISE_SEED))
+    }
+
+    pub fn blended_exact(&self, noise: &BlendedNoise) -> FbmSetExact {
+        if self.legacy {
+            return noise.create_exact(&mut LegacyRandom::new(self.seed));
+        }
+        noise.create_exact(&mut self.positional.from_hash_of(BLENDED_NOISE_SEED))
     }
 
     pub fn random_factory(&self, name: &str) -> Positional {

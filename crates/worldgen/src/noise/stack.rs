@@ -71,3 +71,52 @@ impl NoiseStack {
         }
     }
 }
+
+/// Exact-mode twin of NoiseStack: same layers and accumulation order, f64 amplitudes
+/// and leaf values (the f32 path mirrors 26.4's float Java; this mirrors 1.21.1's double).
+#[derive(Clone, Debug)]
+pub struct LayerExact {
+    pub noise: GradientNoise,
+    pub frequency: f64,
+    pub amplitude: f64,
+    pub smear: Option<f64>,
+}
+
+impl LayerExact {
+    fn get(&self, x: f64, y: f64, z: f64) -> f64 {
+        match self.smear {
+            None => self.noise.perlin_f64(x, y, z),
+            Some(fudge) => self.noise.smeared_f64(x, y, z, fudge),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct NoiseStackExact {
+    pub layers: Vec<LayerExact>,
+}
+
+impl NoiseStackExact {
+    pub fn add(&mut self, noise: GradientNoise, frequency: f64, amplitude: f64) {
+        self.layers.push(LayerExact { noise, frequency, amplitude, smear: None });
+    }
+
+    pub fn add_stack(&mut self, stack: NoiseStackExact, frequency: f64, amplitude: f64) {
+        for layer in stack.layers {
+            self.layers.push(LayerExact {
+                frequency: layer.frequency * frequency,
+                amplitude: layer.amplitude * amplitude,
+                ..layer
+            });
+        }
+    }
+
+    pub fn get(&self, x: f64, y: f64, z: f64) -> f64 {
+        let mut value = 0.0f64;
+        for layer in &self.layers {
+            let frequency = layer.frequency;
+            value += layer.amplitude * layer.get(x * frequency, y * frequency, z * frequency);
+        }
+        value
+    }
+}

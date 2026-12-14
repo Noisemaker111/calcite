@@ -8,6 +8,11 @@ pub fn island_density(noise: &SimplexNoise, x: i32, z: i32, full: bool) -> f32 {
     (height(noise, x / 8, z / 8, full) - 8.0) / 128.0
 }
 
+/// Exact mode: Java widens the f32 height to double for the final step.
+pub fn island_density_exact(noise: &SimplexNoise, x: i32, z: i32, full: bool) -> f64 {
+    (f64::from(height(noise, x / 8, z / 8, full)) - 8.0) / 128.0
+}
+
 fn height(noise: &SimplexNoise, section_x: i32, section_z: i32, full: bool) -> f32 {
     let chunk_x = section_x / 2;
     let chunk_z = section_z / 2;

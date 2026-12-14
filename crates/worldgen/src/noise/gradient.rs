@@ -75,3 +75,8 @@ pub fn grad_dot(hash: i32, x: f32, y: f32, z: f32) -> f32 {
     let [gx, gy, gz] = GRADIENT[(hash & 15) as usize];
     gx * x + gy * y + gz * z
 }
+
+pub fn grad_dot_f64(hash: i32, x: f64, y: f64, z: f64) -> f64 {
+    let [gx, gy, gz] = GRADIENT[(hash & 15) as usize];
+    f64::from(gx) * x + f64::from(gy) * y + f64::from(gz) * z
+}

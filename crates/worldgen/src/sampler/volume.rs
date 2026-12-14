@@ -9,6 +9,10 @@ use crate::volume::Volume;
 
 impl Program {
     pub fn sample_volume(&self, ctx: &mut SamplerContext, id: NodeId, out: &mut [f32], volume: &Volume) {
+        if self.exact {
+            self.sample_exact_volume(id, out, volume);
+            return;
+        }
         self.sample_wanted(ctx, id, out, volume, None);
     }
 

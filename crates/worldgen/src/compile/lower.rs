@@ -224,6 +224,7 @@ impl Compiler<'_> {
             return index;
         }
         let index = self.program.push_noise(self.seeding.noise(noise));
+        self.program.noise_sources.push(crate::sampler::NoiseSource::Def(noise));
         self.noises.insert(noise, index);
         index
     }
@@ -354,8 +355,11 @@ impl Compiler<'_> {
         let xz = noise.xz_multiplier();
         let y = noise.y_multiplier();
         let min_limit = self.program.push_noise(fbm.min_limit);
+        self.program.noise_sources.push(crate::sampler::NoiseSource::BlendedMin(*noise));
         let max_limit = self.program.push_noise(fbm.max_limit);
+        self.program.noise_sources.push(crate::sampler::NoiseSource::BlendedMax(*noise));
         let main = self.program.push_noise(fbm.main);
+        self.program.noise_sources.push(crate::sampler::NoiseSource::BlendedMain(*noise));
         let min_node = self.program.push(Node::Noise {
             noise: min_limit,
             xz_scale: xz,

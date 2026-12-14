@@ -71,9 +71,11 @@ impl RandomState {
             .iter()
             .map(|point| point.iter().map(|bound| SpawnBound { function: compiler.compile(bound.function), min: bound.min, max: bound.max }).collect())
             .collect();
+        let mut program = compiler.finish();
+        program.set_exact_seed(seed, settings.legacy_random_source);
         RandomState {
             seed,
-            program: compiler.finish(),
+            program,
             router,
             aquifers,
             aquifer_random: seeding.random_factory(AQUIFER_RANDOM),
@@ -150,6 +152,12 @@ impl RandomState {
 
     pub fn final_density(&self) -> Function {
         self.router[FINAL_DENSITY]
+    }
+
+    /// Exact mode: evaluate density in f64 with Java's operation order (1.21.1
+    /// semantics) instead of the f32 pipeline. Assumes no blender/beardifier.
+    pub fn set_exact(&mut self, exact: bool) {
+        self.program.exact = exact;
     }
 
     pub fn aquifer_random(&self) -> Positional {

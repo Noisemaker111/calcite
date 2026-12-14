@@ -9,7 +9,7 @@ use crate::volume::Volume;
 const MAX_SAMPLES_PER_AXIS: usize = 4;
 
 impl UpscaleMode {
-    fn samples_before(self) -> i32 {
+    pub(crate) fn samples_before(self) -> i32 {
         match self {
             UpscaleMode::InterpolateCubic | UpscaleMode::BSplineCubic => 1,
             _ => 0,
@@ -24,11 +24,11 @@ impl UpscaleMode {
         }
     }
 
-    fn exact_on_vertex(self) -> bool {
+    pub(crate) fn exact_on_vertex(self) -> bool {
         self != UpscaleMode::BSplineCubic
     }
 
-    fn sample_count(self) -> i32 {
+    pub(crate) fn sample_count(self) -> i32 {
         self.samples_before() + 1 + self.samples_after()
     }
 }
@@ -162,7 +162,7 @@ fn plan_upsample(axis: UpscaleAxis, output_min_block: i32, output_size: i32, out
 
 #[derive(Debug)]
 pub struct Upscaler {
-    axes: [UpscaleAxis; 3],
+    pub(crate) axes: [UpscaleAxis; 3],
     counts: [usize; 3],
     tables: [Box<[Coefficients]>; 3],
     inverse_y: f32,

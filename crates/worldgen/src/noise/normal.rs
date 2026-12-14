@@ -4,7 +4,7 @@ use crate::definition::{NoiseDef, Normalization};
 use crate::interval::Interval;
 use crate::mth::{kahan_sum, pow2};
 use crate::noise::gradient::GradientNoise;
-use crate::noise::stack::NoiseStack;
+use crate::noise::stack::{NoiseStack, NoiseStackExact};
 
 const INPUT_FACTOR: f64 = 1.018_126_888_217_522_7;
 const TARGET_DEVIATION: f64 = 0.333_333_333_333_333_3;
@@ -62,6 +62,21 @@ impl NormalNoise {
         stack
     }
 
+    pub fn create_exact<R: RandomSource>(&self, random: &mut R) -> NoiseStackExact {
+        let first = random.fork_positional();
+        let second = random.fork_positional();
+        let mut stack = NoiseStackExact::default();
+        for octave in &self.octaves {
+            let seed = format!("octave_{}", octave.index);
+            let first_noise = GradientNoise::new(&mut first.from_hash_of(&seed));
+            let second_noise = GradientNoise::new(&mut second.from_hash_of(&seed));
+            let value_factor = self.normalization * octave.amplitude;
+            stack.add(first_noise, octave.frequency, value_factor);
+            stack.add(second_noise, octave.frequency * INPUT_FACTOR, value_factor);
+        }
+        stack
+    }
+
     pub fn create_legacy_nether(&self, random: &mut LegacyRandom) -> NoiseStack {
         let ones = vec![1.0; self.def.octave_count as usize];
         let amplitudes = if self.def.amplitudes.is_empty() {
@@ -73,6 +88,22 @@ impl NormalNoise {
         let second = legacy_fbm(random, self.def.first_octave, amplitudes);
         let value_factor = (self.normalization * self.def.base_amplitude) as f32;
         let mut stack = NoiseStack::default();
+        stack.add_stack(first, 1.0, value_factor);
+        stack.add_stack(second, INPUT_FACTOR, value_factor);
+        stack
+    }
+
+    pub fn create_legacy_nether_exact(&self, random: &mut LegacyRandom) -> NoiseStackExact {
+        let ones = vec![1.0; self.def.octave_count as usize];
+        let amplitudes = if self.def.amplitudes.is_empty() {
+            &ones
+        } else {
+            self.def.amplitudes
+        };
+        let first = legacy_fbm_exact(random, self.def.first_octave, amplitudes);
+        let second = legacy_fbm_exact(random, self.def.first_octave, amplitudes);
+        let value_factor = self.normalization * self.def.base_amplitude;
+        let mut stack = NoiseStackExact::default();
         stack.add_stack(first, 1.0, value_factor);
         stack.add_stack(second, INPUT_FACTOR, value_factor);
         stack
@@ -148,7 +179,7 @@ fn normalization_factor(target_amplitude: f64, octaves: &[OctaveInfo]) -> f64 {
     target_amplitude * TARGET_DEVIATION / sum_deviation
 }
 
-fn legacy_fbm(random: &mut LegacyRandom, first_octave: i32, amplitudes: &[f64]) -> NoiseStack {
+fn legacy_levels(random: &mut LegacyRandom, first_octave: i32, amplitudes: &[f64]) -> Vec<Option<GradientNoise>> {
     let octaves = amplitudes.len() as i32;
     let zero_octave_index = -first_octave;
     let mut levels: Vec<Option<GradientNoise>> = vec![None; amplitudes.len()];
@@ -172,12 +203,34 @@ fn legacy_fbm(random: &mut LegacyRandom, first_octave: i32, amplitudes: &[f64]) 
         zero_octave_index >= octaves - 1,
         "Positive octaves are temporarily disabled"
     );
-    let mut factor = pow2(-zero_octave_index);
+    levels
+}
+
+fn legacy_fbm(random: &mut LegacyRandom, first_octave: i32, amplitudes: &[f64]) -> NoiseStack {
+    let octaves = amplitudes.len() as i32;
+    let levels = legacy_levels(random, first_octave, amplitudes);
+    let mut factor = pow2(first_octave);
     let mut value_factor = pow2(octaves - 1) / (pow2(octaves) - 1.0);
     let mut stack = NoiseStack::default();
     for (level, amplitude) in levels.into_iter().zip(amplitudes) {
         if let Some(noise) = level {
             stack.add(noise, factor, (value_factor * amplitude) as f32);
+        }
+        factor *= 2.0;
+        value_factor /= 2.0;
+    }
+    stack
+}
+
+fn legacy_fbm_exact(random: &mut LegacyRandom, first_octave: i32, amplitudes: &[f64]) -> NoiseStackExact {
+    let octaves = amplitudes.len() as i32;
+    let levels = legacy_levels(random, first_octave, amplitudes);
+    let mut factor = pow2(first_octave);
+    let mut value_factor = pow2(octaves - 1) / (pow2(octaves) - 1.0);
+    let mut stack = NoiseStackExact::default();
+    for (level, amplitude) in levels.into_iter().zip(amplitudes) {
+        if let Some(noise) = level {
+            stack.add(noise, factor, value_factor * amplitude);
         }
         factor *= 2.0;
         value_factor /= 2.0;
