@@ -49,7 +49,13 @@ const IDLE_TRIM: Duration = Duration::from_secs(30);
 
 impl RandomState {
     pub fn new(seed: i64, settings: &SettingsDef) -> RandomState {
-        let anchors = Generation { min_y: settings.min_y, depth: settings.height, sea_level: settings.sea_level };
+        let anchors = Generation {
+            min_y: settings.min_y,
+            depth: settings.height,
+            sea_level: settings.sea_level,
+            cell_width: settings.cell_width,
+            cell_height: settings.cell_height,
+        };
         RandomState::for_level(seed, settings, anchors)
     }
 

@@ -97,7 +97,11 @@ impl<'r> Density<'r> {
             "blend_offset" => Def::BlendOffset,
             "beardifier" => Def::Beardifier,
             "end_outer_islands" => Def::EndIslands,
-            "noise" => Def::Noise {
+            "end_islands" => Def::EndIslandsFull,
+            // 1.21.1's shifted_noise is 26.4's noise-with-shifts under another name:
+            // both sample the noise at (x*xz_scale + shift_x, y*y_scale + shift_y,
+            // z*xz_scale + shift_z) — see DensityFunctions$ShiftedNoise in 1.21.1.
+            "noise" | "shifted_noise" => Def::Noise {
                 noise: self.noise(body.at(0)),
                 xz_scale: body.at(1).double(),
                 y_scale: body.at(2).double(),
@@ -133,6 +137,16 @@ impl<'r> Density<'r> {
                 functions: leak::slice(body.at(2).items().iter().map(|function| self.function(function)).collect()),
             },
             "cache" => Def::Cache(self.function(body.at(0))),
+            "cache_once" => Def::CacheOnce(self.function(body.at(0))),
+            "cache_2d" => Def::Cache2d(self.function(body.at(0))),
+            "cache_all_in_cell" => Def::CacheAllInCell(self.function(body.at(0))),
+            "flat_cache" => Def::FlatCache(self.function(body.at(0))),
+            "interpolated" => Def::Interpolated(self.function(body.at(0))),
+            "weird_scaled_sampler" => Def::WeirdScaledSampler {
+                input: self.function(body.at(0)),
+                noise: self.noise(body.at(1)),
+                mapper: if body.at(2).text() == "type_2" { 2 } else { 1 },
+            },
             "blend_density" => Def::BlendDensity(self.function(body.at(0))),
             "upscale" => Def::Upscale { input: self.function(body.at(0)), axes: [1, 2, 3].map(|field| upscale_axis(body.at(field))) },
             "domain_warp" => Def::DomainWarp { input: self.function(body.at(0)), offsets: [1, 2, 3].map(|field| self.function(body.at(field))) },

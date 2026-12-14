@@ -62,7 +62,20 @@ pub enum Node {
         y_scale: f64,
     },
     ShiftB(u32),
-    EndIslands,
+    EndIslands {
+        full: bool,
+    },
+    Interpolated {
+        input: NodeId,
+        cell_width: i32,
+        cell_height: i32,
+    },
+    FlatCache(NodeId),
+    WeirdScaledSampler {
+        input: NodeId,
+        noise: u32,
+        mapper: u8,
+    },
     Distance([i32; 3], Metric),
     Gradient(GradientNode),
     Map(NodeId, MapOp),
@@ -248,9 +261,12 @@ impl Program {
             Node::Constant(_)
             | Node::Noise { .. }
             | Node::ShiftB(_)
-            | Node::EndIslands
+            | Node::EndIslands { .. }
             | Node::Distance(..)
             | Node::Gradient(_) => true,
+            Node::Interpolated { input, .. } => pure(input),
+            Node::FlatCache(input) => pure(input),
+            Node::WeirdScaledSampler { input, .. } => pure(input),
             Node::ShiftedXz { shift_x, shift_z, .. } => pure(shift_x) && pure(shift_z),
             Node::ShiftedXyz { shift, .. } => shift.iter().all(pure),
             Node::Abs(input)
@@ -325,7 +341,10 @@ impl Program {
 
     fn inputs(&self, node: &Node) -> Vec<NodeId> {
         match node {
-            Node::Constant(_) | Node::Noise { .. } | Node::ShiftB(_) | Node::EndIslands | Node::Distance(..) | Node::Gradient(_) | Node::External(..) => Vec::new(),
+            Node::Constant(_) | Node::Noise { .. } | Node::ShiftB(_) | Node::EndIslands { .. } | Node::Distance(..) | Node::Gradient(_) | Node::External(..) => Vec::new(),
+            Node::Interpolated { input, .. } => vec![*input],
+            Node::FlatCache(input) => vec![*input],
+            Node::WeirdScaledSampler { input, .. } => vec![*input],
             Node::ShiftedXz { shift_x, shift_z, .. } => vec![*shift_x, *shift_z],
             Node::ShiftedXyz { shift, .. } => shift.to_vec(),
             Node::Map(input, _)

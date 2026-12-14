@@ -5,6 +5,8 @@ pub struct Generation {
     pub min_y: i32,
     pub depth: i32,
     pub sea_level: i32,
+    pub cell_width: i32,
+    pub cell_height: i32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -21,6 +23,8 @@ impl GeneratorShape {
             min_y: level_min_y.max(self.min_y),
             depth: level_height.min(self.height),
             sea_level: self.sea_level,
+            cell_width: 4,
+            cell_height: 8,
         }
     }
 }

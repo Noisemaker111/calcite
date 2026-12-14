@@ -56,6 +56,8 @@ fn settings(name: &str, value: &Value, density: &mut Density, materials: &mut Ma
         name: leak::text(name),
         min_y: noise.at(0).int(),
         height: noise.at(1).int(),
+        cell_width: noise.field(2).map_or(4, |size| size.int() * 4),
+        cell_height: noise.field(3).map_or(8, |size| size.int() * 4),
         sea_level: value.at(5).int(),
         default_fluid: state(value.at(1)),
         legacy_random_source: value.at(8).boolean(),

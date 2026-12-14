@@ -18,6 +18,7 @@ pub enum Ir {
     ShiftB(u16),
     Shift(u16),
     EndIslands,
+    EndIslandsFull,
     Distance([i32; 3], Metric),
     Gradient {
         axis: Axis,
@@ -57,6 +58,13 @@ pub enum Ir {
         functions: Vec<IrId>,
     },
     BlendDensity(IrId),
+    Interpolated(IrId),
+    FlatCache(IrId),
+    WeirdScaledSampler {
+        input: IrId,
+        noise: u16,
+        mapper: u8,
+    },
     Upscale {
         input: IrId,
         axes: [UpscaleAxis; 3],
@@ -167,6 +175,9 @@ impl Ir {
                 }
             }
             Ir::BlendDensity(input) => Ir::BlendDensity(map(*input)),
+            Ir::Interpolated(input) => Ir::Interpolated(map(*input)),
+            Ir::FlatCache(input) => Ir::FlatCache(map(*input)),
+            Ir::WeirdScaledSampler { input, noise, mapper } => Ir::WeirdScaledSampler { input: map(*input), noise: *noise, mapper: *mapper },
             Ir::Upscale { input, axes } => Ir::Upscale { input: map(*input), axes: *axes },
             Ir::DomainWarp { input, offsets } => {
                 let input = map(*input);

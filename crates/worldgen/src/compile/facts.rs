@@ -24,10 +24,14 @@ impl Compiler<'_> {
         match ir {
             Ir::Constant(value) => Interval::exact(f32::from_bits(*value)),
             Ir::Noise { noise, .. } => noise_range(*noise),
+            Ir::WeirdScaledSampler { noise, mapper, .. } => {
+                let max_rarity = if *mapper == 2 { 3.0 } else { 2.0 };
+                Interval::of(0.0, max_rarity * noise_range(*noise).max)
+            }
             Ir::ShiftA(noise) | Ir::ShiftB(noise) | Ir::Shift(noise) => {
                 noise_range(*noise) * Interval::exact(4.0)
             }
-            Ir::EndIslands => Interval::of(-0.84375, 0.5625),
+            Ir::EndIslands | Ir::EndIslandsFull => Interval::of(-0.84375, 0.5625),
             Ir::Distance(..) => Interval::of(0.0, f32::INFINITY),
             Ir::Gradient {
                 from_value,
@@ -82,7 +86,11 @@ impl Compiler<'_> {
             Ir::IntervalSelect { functions, .. } => {
                 Interval::encapsulating(functions.iter().map(|function| range(*function)))
             }
-            Ir::BlendDensity(input) | Ir::DomainWarp { input, .. } | Ir::Slice { input, .. } => range(*input),
+            Ir::BlendDensity(input)
+            | Ir::Interpolated(input)
+            | Ir::FlatCache(input)
+            | Ir::DomainWarp { input, .. }
+            | Ir::Slice { input, .. } => range(*input),
             Ir::Upscale { input, axes: [x, y, z] } => {
                 let range = modify_range(range(*input), *z);
                 let range = modify_range(range, *x);
@@ -131,13 +139,16 @@ impl Compiler<'_> {
                 }
                 own | axes(shift[0]) | axes(shift[1]) | axes(shift[2])
             }
-            Ir::ShiftA(_) | Ir::ShiftB(_) | Ir::EndIslands | Ir::BlendAlpha | Ir::BlendOffset => 5,
-            Ir::Shift(_) | Ir::Distance(..) | Ir::Beardifier | Ir::OldBlendedNoise(_) => 7,
+            Ir::ShiftA(_) | Ir::ShiftB(_) | Ir::EndIslands | Ir::EndIslandsFull | Ir::BlendAlpha | Ir::BlendOffset => 5,
+            Ir::Shift(_) | Ir::Distance(..) | Ir::Beardifier | Ir::OldBlendedNoise(_) | Ir::WeirdScaledSampler { .. } => 7,
             Ir::Gradient { axis, .. } => axis.bit(),
             Ir::Unary(_, input)
             | Ir::Clamp { input, .. }
             | Ir::BlendDensity(input)
+            | Ir::Interpolated(input)
             | Ir::Upscale { input, .. } => axes(*input),
+            // FlatCache samples its input at y=0 only, so its value never depends on y.
+            Ir::FlatCache(input) => axes(*input) & !2,
             Ir::DomainWarp { input, offsets } => offsets.iter().fold(axes(*input), |all, offset| all | axes(*offset)),
             Ir::Binary(_, left, right) | Ir::Pow(left, right) | Ir::Round { input: left, multiple: right, .. } => axes(*left) | axes(*right),
             Ir::Lerp(children) => children.iter().fold(0, |all, child| all | axes(*child)),

@@ -6,7 +6,7 @@ use calcite_registries::codecs::materials::{MATERIAL_CONDITION_DIRECT, MATERIAL_
 use calcite_registries::value::Value;
 
 use crate::biome::Biome;
-use crate::definition::{Anchor, ConditionDef, ConditionId, OreVeinDef, RuleDef, RuleId};
+use crate::definition::{Anchor, ConditionDef, ConditionId, OreVeinDef, OreVeinLegacyDef, RuleDef, RuleId};
 use crate::tables::density::Density;
 use crate::tables::leak;
 use crate::tags::IdSet;
@@ -19,6 +19,7 @@ pub struct Materials<'r> {
     pub rules: Vec<Option<RuleDef>>,
     pub conditions: Vec<Option<ConditionDef>>,
     pub ore_veins: Vec<OreVeinDef>,
+    pub ore_veins_legacy: Vec<OreVeinLegacyDef>,
 }
 
 impl<'r> Materials<'r> {
@@ -30,6 +31,7 @@ impl<'r> Materials<'r> {
             rules: rules.entries.iter().map(|_| None).collect(),
             conditions: conditions.entries.iter().map(|_| None).collect(),
             ore_veins: Vec::new(),
+            ore_veins_legacy: Vec::new(),
         };
         for (index, entry) in conditions.entries.iter().enumerate() {
             materials.conditions[index] = Some(materials.condition_body(&entry.value, density));
@@ -71,6 +73,14 @@ impl<'r> Materials<'r> {
             "minecraft:bandlands" => RuleDef::Bandlands,
             "minecraft:sequence" => RuleDef::Sequence(leak::slice(body.at(0).items().iter().map(|rule| self.rule(rule, density)).collect())),
             "minecraft:condition" => RuleDef::Condition { if_true: self.condition(body.at(0), density), then_run: self.rule(body.at(1), density) },
+            "minecraft:ore_vein_legacy" => {
+                self.ore_veins_legacy.push(OreVeinLegacyDef {
+                    toggle: density.function(body.at(0)),
+                    ridged: density.function(body.at(1)),
+                    gap: density.function(body.at(2)),
+                });
+                RuleDef::OreVeinLegacy((self.ore_veins_legacy.len() - 1) as u16)
+            }
             _ => {
                 self.ore_veins.push(OreVeinDef {
                     ore: state(body.at(0)),

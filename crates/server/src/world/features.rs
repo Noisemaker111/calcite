@@ -75,6 +75,8 @@ impl LevelReader for Level {
             min_y: self.dimension_type.min_y,
             depth: self.dimension_type.height,
             sea_level: self.sea_level,
+            cell_width: 4,
+            cell_height: 8,
         }
     }
 

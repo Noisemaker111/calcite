@@ -115,6 +115,9 @@ pub enum Def {
     ShiftB(u16),
     Shift(u16),
     EndIslands,
+    // 1.21.1's end_islands: the full island height (central island included), unlike
+    // 26.4's end_outer_islands above.
+    EndIslandsFull,
     DistanceToPoint {
         point: [i32; 3],
         metric: Metric,
@@ -164,6 +167,22 @@ pub enum Def {
         functions: &'static [DefId],
     },
     Cache(DefId),
+    // 1.21.1 cache markers (removed by 26.4): value-identical to their input during a
+    // chunk fill, except FlatCache, which samples its input at y=0 on the quart grid.
+    CacheOnce(DefId),
+    Cache2d(DefId),
+    CacheAllInCell(DefId),
+    FlatCache(DefId),
+    // 1.21.1's interpolated marker: trilinear interpolation of its input sampled at
+    // cell corners (removed by 26.4, whose fill samples the router pointwise).
+    Interpolated(DefId),
+    // 1.21.1's weird_scaled_sampler (removed by 26.4): rarity(input) *
+    // |noise(x/rarity, y/rarity, z/rarity)|, rarity from the quantized mapper.
+    WeirdScaledSampler {
+        input: DefId,
+        noise: u16,
+        mapper: u8,
+    },
     BlendDensity(DefId),
     Upscale {
         input: DefId,
@@ -238,6 +257,10 @@ pub struct SettingsDef {
     pub name: &'static str,
     pub min_y: i32,
     pub height: i32,
+    // Interpolation cell size in blocks (1.21.1's size_horizontal/size_vertical x4;
+    // 4x8 when the data carries neither, as 26.4's does).
+    pub cell_width: i32,
+    pub cell_height: i32,
     pub sea_level: i32,
     pub default_fluid: BlockState,
     pub legacy_random_source: bool,
@@ -258,6 +281,7 @@ pub enum RuleDef {
     Sequence(&'static [RuleId]),
     Condition { if_true: ConditionId, then_run: RuleId },
     OreVein(u16),
+    OreVeinLegacy(u16),
 }
 
 #[derive(Debug)]
@@ -269,6 +293,15 @@ pub struct OreVeinDef {
     pub density: DefId,
     pub richness: DefId,
     pub filler_gap: DefId,
+}
+
+/// 1.21.1's OreVeinifier inputs (copper when toggle > 0, iron otherwise; the vein
+/// types' blocks and y ranges are constants of that class).
+#[derive(Debug)]
+pub struct OreVeinLegacyDef {
+    pub toggle: DefId,
+    pub ridged: DefId,
+    pub gap: DefId,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -382,6 +415,10 @@ pub fn material_conditions() -> &'static [ConditionDef] {
 
 pub fn ore_veins() -> &'static [OreVeinDef] {
     &tables().ore_veins
+}
+
+pub fn ore_veins_legacy() -> &'static [OreVeinLegacyDef] {
+    &tables().ore_veins_legacy
 }
 
 pub fn carvers() -> &'static [CarverDef] {

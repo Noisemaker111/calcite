@@ -9,7 +9,7 @@ use calcite_random::PositionalRandomFactory;
 
 use crate::compile::{Compiler, Function};
 use crate::definition::{
-    ConditionDef, ConditionId, material_conditions, material_rules, ore_veins, RuleDef, RuleId, SettingsDef, noise_index,
+    ConditionDef, ConditionId, material_conditions, material_rules, ore_veins, ore_veins_legacy, RuleDef, RuleId, SettingsDef, noise_index,
 };
 use crate::noise::NoiseStack;
 use crate::seeding::{Positional, Seeding};
@@ -26,6 +26,13 @@ struct OreVein {
     density: Function,
     richness: Function,
     filler_gap: Function,
+}
+
+struct OreVeinLegacy {
+    def: u16,
+    toggle: Function,
+    ridged: Function,
+    gap: Function,
 }
 
 pub(crate) struct ExtensionNoises {
@@ -51,6 +58,7 @@ pub struct MaterialSystem {
     gradient_randoms: Vec<Option<Positional>>,
     ore_random: Positional,
     ore_veins: Vec<OreVein>,
+    ore_veins_legacy: Vec<OreVeinLegacy>,
 }
 
 pub fn state(name: &str) -> BlockState {
@@ -92,6 +100,7 @@ impl MaterialSystem {
             gradient_randoms: (0..material_conditions().len()).map(|_| None).collect(),
             ore_random: seeding.random_factory(ORE_RANDOM),
             ore_veins: Vec::new(),
+            ore_veins_legacy: Vec::new(),
         };
         system.prepare_rule(seeding, compiler, settings.material_rule);
         system
@@ -108,6 +117,18 @@ impl MaterialSystem {
             RuleDef::Condition { if_true, then_run } => {
                 self.prepare_condition(seeding, *if_true);
                 self.prepare_rule(seeding, compiler, *then_run);
+            }
+            RuleDef::OreVeinLegacy(def) => {
+                if self.ore_veins_legacy.iter().any(|vein| vein.def == *def) {
+                    return;
+                }
+                let vein = &ore_veins_legacy()[usize::from(*def)];
+                self.ore_veins_legacy.push(OreVeinLegacy {
+                    def: *def,
+                    toggle: compiler.compile(vein.toggle),
+                    ridged: compiler.compile(vein.ridged),
+                    gap: compiler.compile(vein.gap),
+                });
             }
             RuleDef::OreVein(def) => {
                 if self.ore_veins.iter().any(|vein| vein.def == *def) {
@@ -152,6 +173,13 @@ impl MaterialSystem {
             .iter()
             .position(|vein| vein.def == def)
             .expect("every reachable ore vein is prepared")
+    }
+
+    pub(crate) fn ore_vein_legacy(&self, def: u16) -> usize {
+        self.ore_veins_legacy
+            .iter()
+            .position(|vein| vein.def == def)
+            .expect("every reachable legacy ore vein is prepared")
     }
 
     fn surface_depth(&self, x: i32, z: i32) -> i32 {

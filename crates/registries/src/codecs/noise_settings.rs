@@ -8,7 +8,14 @@ use crate::schema::{Field, INT, Preset, Schema, codec_int_range, defaulted, fixe
 use crate::value::Value;
 
 const Y_SIZE: i32 = 4064;
-const NOISE_FIELDS: [Field; 2] = [required("min_y", &codec_int_range(DIMENSION_MIN_Y, DIMENSION_MAX_Y)), required("height", &codec_int_range(0, Y_SIZE))];
+const NOISE_FIELDS: [Field; 4] = [
+    required("min_y", &codec_int_range(DIMENSION_MIN_Y, DIMENSION_MAX_Y)),
+    required("height", &codec_int_range(0, Y_SIZE)),
+    // 1.21.1's cell-size fields (dropped by 26.4); kept so older jars load and their
+    // interpolation cell size is available to the worldgen tables.
+    optional("size_horizontal", &codec_int_range(1, 64)),
+    optional("size_vertical", &codec_int_range(1, 64)),
+];
 const NOISE: Schema = Schema::Custom(&Checked { fields: &NOISE_FIELDS, check: guard_y });
 static ROUTER: Schema = Schema::Record(&[
     required("temperature", &DENSITY_FUNCTION),

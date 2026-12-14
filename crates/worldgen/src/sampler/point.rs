@@ -5,6 +5,31 @@ use crate::sampler::islands::island_density;
 use crate::sampler::ops::distance;
 use crate::sampler::{Node, NodeId, Program};
 
+/// 1.21.1 NoiseRouterData.QuantizedSpaghettiRarity step functions.
+pub(crate) fn spaghetti_rarity(mapper: u8, value: f64) -> f64 {
+    if mapper == 2 {
+        if value < -0.75 {
+            0.5
+        } else if value < -0.5 {
+            0.75
+        } else if value < 0.5 {
+            1.0
+        } else if value < 0.75 {
+            2.0
+        } else {
+            3.0
+        }
+    } else if value < -0.5 {
+        0.75
+    } else if value < 0.0 {
+        1.0
+    } else if value < 0.5 {
+        1.5
+    } else {
+        2.0
+    }
+}
+
 impl Program {
     pub fn sample(&self, ctx: &mut SamplerContext, id: NodeId, x: i32, y: i32, z: i32) -> f32 {
         match &self.nodes[id as usize] {
@@ -44,7 +69,29 @@ impl Program {
             Node::ShiftB(noise) => {
                 self.noises[*noise as usize].get(f64::from(z) * 0.25, f64::from(x) * 0.25, 0.0) * 4.0
             }
-            Node::EndIslands => island_density(self.islands(), x, z),
+            Node::EndIslands { full } => island_density(self.islands(), x, z, *full),
+            // 1.21.1's interpolator inside a chunk fill (the context material rules and
+            // aquifer sampling run in): trilinear interpolation of the input at cell
+            // corners, Java's updateForY/X/Z nesting. (Outside a fill Java delegates to
+            // the input; the paths that sample that way here — surface scans at cell
+            // corners — get fraction 0 and the same values either way.)
+            Node::Interpolated { input, cell_width, cell_height } => {
+                let (cw, ch) = (*cell_width, *cell_height);
+                let (bx, by, bz) = (x.div_euclid(cw) * cw, y.div_euclid(ch) * ch, z.div_euclid(cw) * cw);
+                let mut corner = |dx: i32, dy: i32, dz: i32| f64::from(self.sample(ctx, *input, bx + dx * cw, by + dy * ch, bz + dz * cw));
+                let lerp = |t: f64, a: f64, b: f64| a + t * (b - a);
+                let (fx, fy, fz) = ((x - bx) as f64 / cw as f64, (y - by) as f64 / ch as f64, (z - bz) as f64 / cw as f64);
+                let xz00 = lerp(fy, corner(0, 0, 0), corner(0, 1, 0));
+                let xz10 = lerp(fy, corner(1, 0, 0), corner(1, 1, 0));
+                let xz01 = lerp(fy, corner(0, 0, 1), corner(0, 1, 1));
+                let xz11 = lerp(fy, corner(1, 0, 1), corner(1, 1, 1));
+                lerp(fz, lerp(fx, xz00, xz10), lerp(fx, xz01, xz11)) as f32
+            }
+            Node::FlatCache(input) => self.sample(ctx, *input, (x >> 2) << 2, 0, (z >> 2) << 2),
+            Node::WeirdScaledSampler { input, noise, mapper } => {
+                let rarity = spaghetti_rarity(*mapper, f64::from(self.sample(ctx, *input, x, y, z)));
+                (rarity * self.noises[*noise as usize].get(f64::from(x) / rarity, f64::from(y) / rarity, f64::from(z) / rarity).abs() as f64) as f32
+            }
             Node::Distance([px, py, pz], metric) => {
                 distance(*metric, [px.wrapping_sub(x) as f32, py.wrapping_sub(y) as f32, pz.wrapping_sub(z) as f32])
             }

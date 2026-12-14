@@ -191,5 +191,33 @@ static TYPED: Schema = Schema::Dispatch(Dispatch {
                 required("smear_scale_multiplier", &SMEAR),
             ]),
         ),
+        // 1.21.1 density types removed/merged by 26.4; accepted so older jars' worldgen
+        // data loads (the bench normalizes 1.21.1's "argument" field to "input" first).
+        case("minecraft:interpolated", &INPUT),
+        case("minecraft:cache_once", &INPUT),
+        case("minecraft:cache_2d", &INPUT),
+        case("minecraft:cache_all_in_cell", &INPUT),
+        case("minecraft:flat_cache", &INPUT),
+        case(
+            "minecraft:shifted_noise",
+            &Schema::Record(&[
+                required("noise", &NOISE),
+                required("xz_scale", &DOUBLE),
+                required("y_scale", &DOUBLE),
+                defaulted("shift_x", &DENSITY_FUNCTION, ZERO),
+                defaulted("shift_y", &DENSITY_FUNCTION, ZERO),
+                defaulted("shift_z", &DENSITY_FUNCTION, ZERO),
+            ]),
+        ),
+        case("minecraft:end_islands", &Schema::Unit),
+        // Removed by 26.4; 1.21.1 semantics in tables::density (rarity-scaled noise).
+        case(
+            "minecraft:weird_scaled_sampler",
+            &Schema::Record(&[
+                function("input"),
+                required("noise", &NOISE),
+                required("rarity_value_mapper", &Schema::Enum(&["type_1", "type_2"])),
+            ]),
+        ),
     ],
 });

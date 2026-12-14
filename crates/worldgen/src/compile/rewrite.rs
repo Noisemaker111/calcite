@@ -20,7 +20,7 @@ impl Compiler<'_> {
                 self.inlined.insert(def, id);
                 return id;
             }
-            Def::Cache(input) => {
+            Def::Cache(input) | Def::CacheOnce(input) | Def::Cache2d(input) | Def::CacheAllInCell(input) => {
                 let id = self.reuse_or_prepare(*input);
                 self.inlined.insert(def, id);
                 return id;
@@ -41,6 +41,10 @@ impl Compiler<'_> {
             Def::ShiftB(noise) => Ir::ShiftB(*noise),
             Def::Shift(noise) => Ir::Shift(*noise),
             Def::EndIslands => Ir::EndIslands,
+            Def::EndIslandsFull => Ir::EndIslandsFull,
+            Def::Interpolated(input) => Ir::Interpolated(self.inline(*input)),
+            Def::FlatCache(input) => Ir::FlatCache(self.inline(*input)),
+            Def::WeirdScaledSampler { input, noise, mapper } => Ir::WeirdScaledSampler { input: self.inline(*input), noise: *noise, mapper: *mapper },
             Def::DistanceToPoint { point, metric } => Ir::Distance(*point, *metric),
             Def::Gradient {
                 axis,

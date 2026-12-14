@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 use calcite_nbt::Compound;
 use calcite_registries::{LoadedRegistry, level_stems, registry, vanilla_registries};
 
-use crate::definition::{BiomeDef, CarverDef, ConditionDef, Def, DensityFunctionDef, NoiseDef, OreVeinDef, RuleDef, SettingsDef};
+use crate::definition::{BiomeDef, CarverDef, ConditionDef, Def, DensityFunctionDef, NoiseDef, OreVeinDef, OreVeinLegacyDef, RuleDef, SettingsDef};
 use density::Density;
 use features::{FeatureTables, Sources};
 use materials::Materials;
@@ -33,6 +33,7 @@ pub struct Tables {
     pub rules: Vec<RuleDef>,
     pub conditions: Vec<ConditionDef>,
     pub ore_veins: Vec<OreVeinDef>,
+    pub ore_veins_legacy: Vec<OreVeinLegacyDef>,
     pub carvers: Vec<CarverDef>,
     pub biomes: Vec<BiomeDef>,
     pub features: FeatureTables,
@@ -92,6 +93,7 @@ fn build(registries: &[LoadedRegistry]) -> Tables {
         rules: materials.rules.into_iter().map(|rule| rule.expect("every material rule is converted")).collect(),
         conditions: materials.conditions.into_iter().map(|condition| condition.expect("every material condition is converted")).collect(),
         ore_veins: materials.ore_veins,
+        ore_veins_legacy: materials.ore_veins_legacy,
         carvers: carvers.defs,
         biomes,
         features,

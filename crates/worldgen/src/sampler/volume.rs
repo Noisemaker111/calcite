@@ -3,7 +3,7 @@ use crate::definition::Axis;
 use calcite_math::java_clamp;
 use crate::noise::VolumePoints;
 use crate::sampler::islands::island_density;
-use crate::sampler::point::{leaky_relu, squeeze};
+use crate::sampler::point::{leaky_relu, spaghetti_rarity, squeeze};
 use crate::sampler::{Node, NodeId, Program};
 use crate::volume::Volume;
 
@@ -121,14 +121,115 @@ impl Program {
                 }
                 ctx.give(values);
             }
-            Node::EndIslands => {
+            Node::EndIslands { full } => {
                 for z in 0..volume.size_z {
                     let block_z = volume.block_z(z);
                     for x in 0..volume.size_x {
-                        let value = island_density(self.islands(), volume.block_x(x), block_z);
+                        let value = island_density(self.islands(), volume.block_x(x), block_z, *full);
                         fill_column(out, volume, x, z, value);
                     }
                 }
+            }
+            Node::Interpolated {
+                input,
+                cell_width,
+                cell_height,
+            } => {
+                // 1.21.1 NoiseInterpolator during a chunk fill: trilinear interpolation
+                // (updateForY/X/Z nesting) of the input sampled at cell corners.
+                let (cw, ch) = (*cell_width, *cell_height);
+                let align = |v: i32, cell: i32| v.div_euclid(cell) * cell;
+                let (min_cx, min_cy, min_cz) = (
+                    align(volume.block_x(0), cw),
+                    align(volume.block_y(0), ch),
+                    align(volume.block_z(0), cw),
+                );
+                let corners = Volume::stepped(
+                    [
+                        (align(volume.block_x(volume.size_x - 1), cw) - min_cx) / cw + 2,
+                        (align(volume.block_y(volume.size_y - 1), ch) - min_cy) / ch + 2,
+                        (align(volume.block_z(volume.size_z - 1), cw) - min_cz) / cw + 2,
+                    ],
+                    [min_cx, min_cy, min_cz],
+                    [cw, ch, cw],
+                );
+                let mut values = ctx.take(corners.len());
+                self.sample_volume(ctx, *input, &mut values, &corners);
+                let lerp = |t: f64, a: f64, b: f64| a + t * (b - a);
+                let mut index = 0;
+                for x in 0..volume.size_x {
+                    let block_x = volume.block_x(x);
+                    let base_x = align(block_x, cw);
+                    let fx = (block_x - base_x) as f64 / cw as f64;
+                    let ix = ((base_x - min_cx) / cw) as usize;
+                    for z in 0..volume.size_z {
+                        let block_z = volume.block_z(z);
+                        let base_z = align(block_z, cw);
+                        let fz = (block_z - base_z) as f64 / cw as f64;
+                        let iz = ((base_z - min_cz) / cw) as usize;
+                        for y in 0..volume.size_y {
+                            let block_y = volume.block_y(y);
+                            let base_y = align(block_y, ch);
+                            let fy = (block_y - base_y) as f64 / ch as f64;
+                            let iy = ((base_y - min_cy) / ch) as usize;
+                            let v000 = values[corners.index(ix as i32, iy as i32, iz as i32)];
+                            let v100 = values[corners.index(ix as i32 + 1, iy as i32, iz as i32)];
+                            let v010 = values[corners.index(ix as i32, iy as i32 + 1, iz as i32)];
+                            let v110 = values[corners.index(ix as i32 + 1, iy as i32 + 1, iz as i32)];
+                            let v001 = values[corners.index(ix as i32, iy as i32, iz as i32 + 1)];
+                            let v101 = values[corners.index(ix as i32 + 1, iy as i32, iz as i32 + 1)];
+                            let v011 = values[corners.index(ix as i32, iy as i32 + 1, iz as i32 + 1)];
+                            let v111 = values[corners.index(ix as i32 + 1, iy as i32 + 1, iz as i32 + 1)];
+                            let xz00 = lerp(fy, v000.into(), v010.into());
+                            let xz10 = lerp(fy, v100.into(), v110.into());
+                            let xz01 = lerp(fy, v001.into(), v011.into());
+                            let xz11 = lerp(fy, v101.into(), v111.into());
+                            let z0 = lerp(fx, xz00, xz10);
+                            let z1 = lerp(fx, xz01, xz11);
+                            out[index] = lerp(fz, z0, z1) as f32;
+                            index += 1;
+                        }
+                    }
+                }
+                ctx.give(values);
+            }
+            Node::WeirdScaledSampler { input, noise, mapper } => {
+                self.sample_volume(ctx, *input, out, volume);
+                let noise = &self.noises[*noise as usize];
+                let mut index = 0;
+                for x in 0..volume.size_x {
+                    let block_x = volume.block_x(x);
+                    for z in 0..volume.size_z {
+                        let block_z = volume.block_z(z);
+                        for y in 0..volume.size_y {
+                            let rarity = spaghetti_rarity(*mapper, f64::from(out[index]));
+                            let value = noise.get(f64::from(block_x) / rarity, f64::from(volume.block_y(y)) / rarity, f64::from(block_z) / rarity);
+                            out[index] = (rarity * f64::from(value.abs())) as f32;
+                            index += 1;
+                        }
+                    }
+                }
+            }
+            Node::FlatCache(input) => {
+                // 1.21.1 FlatCache: the input sampled once per quart column at y=0.
+                let (min_qx, min_qz) = (volume.block_x(0) >> 2, volume.block_z(0) >> 2);
+                let (max_qx, max_qz) = (volume.block_x(volume.size_x - 1) >> 2, volume.block_z(volume.size_z - 1) >> 2);
+                let quarts = Volume::stepped([max_qx - min_qx + 1, 1, max_qz - min_qz + 1], [min_qx << 2, 0, min_qz << 2], [4, 1, 4]);
+                let mut values = ctx.take(quarts.len());
+                self.sample_volume(ctx, *input, &mut values, &quarts);
+                let mut index = 0;
+                for x in 0..volume.size_x {
+                    let qx = (volume.block_x(x) >> 2) - min_qx;
+                    for z in 0..volume.size_z {
+                        let qz = (volume.block_z(z) >> 2) - min_qz;
+                        let value = values[quarts.index(qx, 0, qz)];
+                        for _ in 0..volume.size_y {
+                            out[index] = value;
+                            index += 1;
+                        }
+                    }
+                }
+                ctx.give(values);
             }
             Node::Distance(..) => self.naive_volume(ctx, id, out, volume),
             Node::Gradient(gradient) => gradient_volume(out, volume, gradient.axis, |coordinate| gradient.compute(coordinate)),

@@ -33,6 +33,16 @@ pub static MATERIAL_RULE_DIRECT: Schema = Schema::Dispatch(Dispatch {
                 required("filler_gap", &DENSITY_FUNCTION),
             ]),
         ),
+        // 1.21.1's OreVeinifier as a material rule (26.4 applies veins through the
+        // ore_vein case above with different semantics); accepted so older jars load.
+        case(
+            "minecraft:ore_vein_legacy",
+            &Schema::Record(&[
+                required("toggle", &DENSITY_FUNCTION),
+                required("ridged", &DENSITY_FUNCTION),
+                required("gap", &DENSITY_FUNCTION),
+            ]),
+        ),
     ],
 });
 

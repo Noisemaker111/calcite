@@ -31,12 +31,14 @@ use crate::codecs::simple::{BANNER_PATTERN, DECORATED_POT_PATTERN, INSTRUMENT, J
 use crate::load::{LoadError, LoadedRegistry, Validation};
 use crate::schema::Schema;
 
+#[derive(Clone, Copy)]
 pub enum Validator {
     None,
     NonEmpty,
     Custom(fn(&LoadedRegistry, &Validation) -> Vec<LoadError>),
 }
 
+#[derive(Clone, Copy)]
 pub struct RegistryData {
     pub name: &'static str,
     pub element: &'static Schema,

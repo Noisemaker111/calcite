@@ -25,7 +25,7 @@ mod text;
 pub mod value;
 mod vanilla;
 
-pub use catalog::{RegistryData, WORLD_REGISTRIES};
+pub use catalog::{RegistryData, Validator, WORLD_REGISTRIES};
 pub use decode::{Named, TextDecoder};
 pub use encode::encode;
 pub use fast_dispensing::parse_dispense_behaviors;

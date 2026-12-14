@@ -31,7 +31,30 @@ impl Compiler<'_> {
                 if self.program.islands.is_none() {
                     self.program.islands = Some(self.seeding.end_islands());
                 }
-                self.program.push(Node::EndIslands)
+                self.program.push(Node::EndIslands { full: false })
+            }
+            Ir::EndIslandsFull => {
+                if self.program.islands.is_none() {
+                    self.program.islands = Some(self.seeding.end_islands());
+                }
+                self.program.push(Node::EndIslands { full: true })
+            }
+            Ir::Interpolated(input) => {
+                let input = self.lower(input);
+                self.program.push(Node::Interpolated {
+                    input,
+                    cell_width: self.anchors.cell_width,
+                    cell_height: self.anchors.cell_height,
+                })
+            }
+            Ir::FlatCache(input) => {
+                let input = self.lower(input);
+                self.program.push(Node::FlatCache(input))
+            }
+            Ir::WeirdScaledSampler { input, noise, mapper } => {
+                let input = self.lower(input);
+                let noise = self.noise(noise);
+                self.program.push(Node::WeirdScaledSampler { input, noise, mapper })
             }
             Ir::Distance(point, metric) => self.program.push(Node::Distance(point, metric)),
             Ir::Gradient {

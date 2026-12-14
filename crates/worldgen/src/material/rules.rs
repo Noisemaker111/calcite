@@ -3,7 +3,8 @@ use calcite_random::{PositionalRandomFactory, RandomSource};
 
 use crate::definition::{ConditionDef, ConditionId, material_conditions, material_rules, RuleDef, RuleId};
 use crate::material::context::{BiomeAnswer, Context};
-use crate::mth::map_f64;
+use crate::material::state;
+use crate::mth::{clamped_map_f64, map_f64};
 use crate::temperature::warm_enough_to_rain;
 
 impl Context<'_, '_> {
@@ -36,6 +37,45 @@ impl Context<'_, '_> {
                 }
             }
             RuleDef::OreVein(def) => self.ore_vein(*def, low),
+            RuleDef::OreVeinLegacy(def) => {
+                *low = self.block_y;
+                self.ore_vein_legacy(*def)
+            }
+        }
+    }
+
+    // 1.21.1's OreVeinifier as a material rule: copper when toggle > 0, iron otherwise,
+    // each confined to its y range with the edge roundoff and per-position random.
+    fn ore_vein_legacy(&mut self, def: u16) -> Option<BlockState> {
+        let system = self.system;
+        let vein = &system.ore_veins_legacy[system.ore_vein_legacy(def)];
+        let (toggle_fn, ridged_fn, gap_fn) = (vein.toggle, vein.ridged, vein.gap);
+        let toggle = f64::from(self.sample(toggle_fn));
+        let (ore, raw, filler, min_y, max_y) = if toggle > 0.0 {
+            (state("minecraft:copper_ore"), state("minecraft:raw_copper_block"), state("minecraft:granite"), 0, 50)
+        } else {
+            (state("minecraft:deepslate_iron_ore"), state("minecraft:raw_iron_block"), state("minecraft:tuff"), -60, -8)
+        };
+        let y = self.block_y;
+        let edge = (max_y - y).min(y - min_y);
+        if edge < 0 {
+            return None;
+        }
+        if toggle.abs() + clamped_map_f64(f64::from(edge), 0.0, 20.0, -0.2, 0.0) < 0.4 {
+            return None;
+        }
+        let mut random = system.ore_random.at(self.block_x, y, self.block_z);
+        if random.next_float() > 0.7 {
+            return None;
+        }
+        if f64::from(self.sample(ridged_fn)) >= 0.0 {
+            return None;
+        }
+        let richness = clamped_map_f64(toggle.abs(), 0.4, 0.6, 0.1, 0.3);
+        if f64::from(random.next_float()) < richness && f64::from(self.sample(gap_fn)) > -0.3 {
+            Some(if random.next_float() < 0.02 { raw } else { ore })
+        } else {
+            Some(filler)
         }
     }
 
