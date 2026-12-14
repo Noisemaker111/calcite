@@ -27,6 +27,7 @@ toml.workspace = true
 calcite-vanilla.workspace = true
 
 [dev-dependencies]
+calcite-gamefiles.workspace = true
 calcite-parity.workspace = true
 serde_json.workspace = true
 

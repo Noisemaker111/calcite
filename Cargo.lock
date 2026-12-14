@@ -725,6 +725,7 @@ dependencies = [
  "calcite-brigadier",
  "calcite-data",
  "calcite-datafix",
+ "calcite-gamefiles",
  "calcite-java",
  "calcite-math",
  "calcite-nbt",
